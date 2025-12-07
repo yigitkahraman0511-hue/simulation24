@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<title>Avrupa Kupası Simülasyonu - Düzeltilmiş</title>
+<style>
+body {background: #1c1c1c; color: white; font-family: Arial, sans-serif; padding: 20px; text-align: center;}
+select, button {padding: 10px; margin: 10px; border-radius: 10px; border: none; cursor:pointer;}
+#result, #table {margin-top: 20px; background: #333; padding: 20px; border-radius: 15px; width: 90%; margin-left:auto; margin-right:auto; text-align:left;}
+table {width:100%; border-collapse: collapse;}
+th, td {padding: 8px; border-bottom: 1px solid #555; text-align:center;}
+th {background:#444;}
+</style>
+</head>
+<body>
+<h1>Avrupa Kupası Simülasyonu</h1>
+
+<h3>Turnuva Seç</h3>
+<select id="tournamentSelect">
+  <option value="ucl">Şampiyonlar Ligi</option>
+  <option value="uel">Avrupa Ligi</option>
+  <option value="uecl">Konferans Ligi</option>
+</select>
+<br>
+<button onclick="simulateTournament()">Sezonu Simüle Et</button>
+
+<div id="result"></div>
+<div id="table"></div>
+
+<script>
+// --- Takım Güçleri ---
+const leagues = {
+"Premier League":{"Manchester City":90,"Liverpool":86,"Arsenal":85,"Chelsea":82,"Tottenham":83,"Manchester United":82,"Newcastle":81,"Aston Villa":82,"West Ham":78,"Brighton":79,"Brentford":76,"Fulham":75,"Bournemouth":74,"Crystal Palace":73,"Nottingham Forest":72,"Everton":70,"Leeds":71,"Burnley":69,"Sheffield United":68,"Wolves":77},
+"La Liga":{"Real Madrid":90,"Barcelona":86,"Atletico Madrid":84,"Sevilla":79,"Villarreal":80,"Real Sociedad":81,"Real Betis":79,"Valencia":77,"Athletic Bilbao":79,"Girona":80,"Celta Vigo":76,"Getafe":74,"Espanyol":73,"Osasuna":72,"Mallorca":71,"Rayo Vallecano":70,"Almeria":69,"Cadiz":68,"Elche":67,"Granada":66},
+"Serie A":{"Inter":87,"Juventus":85,"Milan":84,"Napoli":84,"Atalanta":82,"Roma":81,"Lazio":80,"Fiorentina":78,"Torino":76,"Bologna":77,"Sassuolo":75,"Empoli":74,"Udinese":73,"Monza":72,"Lecce":71,"Spezia":70,"Genoa":69,"Salernitana":68,"Frosinone":67,"Cremonese":66},
+"Bundesliga":{"Bayern Münih":89,"Dortmund":84,"Leipzig":83,"Leverkusen":85,"Gladbach":78,"Wolfsburg":78,"Freiburg":79,"Stuttgart":77,"Hoffenheim":76,"Eintracht Frankfurt":80,"Union Berlin":75,"Koln":74,"Hertha BSC":73,"Mainz":72,"Augsburg":71,"Bochum":70,"Heidenheim":69,"St Pauli":68,"Schalke":67,"Werder Bremen":70},
+"Ligue 1":{"PSG":90,"Lyon":80,"Marseille":82,"Monaco":81,"Lille":80,"Rennes":79,"Nice":79,"Lens":78,"Nantes":75,"Toulouse":74,"Montpellier":73,"Brest":72,"Strasbourg":71,"Reims":70,"Metz":69,"Angers":68,"Clermont":67,"Ajaccio":66,"Auxerre":65,"Lorient":67},
+"Süper Lig":{"Fenerbahçe":82,"Galatasaray":83,"Beşiktaş":80,"Trabzonspor":78,"Başakşehir":77,"Adana Demirspor":76,"Konyaspor":74,"Kayserispor":73,"Sivasspor":72,"Antalyaspor":72,"Göztepe":71,"Kasımpaşa":70,"Gaziantep FK":70,"Gençlerbirliği":69,"Hatayspor":68,"Ankaragücü":67,"Rizespor":66,"Giresunspor":65,"Alanyaspor":66,"İstanbulspor":64}
+};
+
+// --- Avrupa Kupası Takımları ---
+let ucl=[], uel=[], uecl=[];
+function assignTeamsToCups(){
+  ucl=[]; uel=[]; uecl=[];
+  for(let league in leagues){
+    let sorted = Object.entries(leagues[league]).sort((a,b)=>b[1]-a[1]);
+    ucl.push(...sorted.slice(0,4).map(x=>({name:x[0],rating:x[1]})));
+    uel.push(...sorted.slice(4,6).map(x=>({name:x[0],rating:x[1]})));
+    uecl.push(...sorted.slice(6,10).map(x=>({name:x[0],rating:x[1]})));
+  }
+}
+
+// --- Maç Simülasyonu ---
+function simulateMatch(team1,team2,home){
+  let r1 = team1.rating + (home?3:0);
+  let r2 = team2.rating + (home?0:3);
+  let base1 = 0.05 + r1*0.02;
+  let base2 = 0.05 + r2*0.02;
+  let diff = r1-r2;
+  if(diff>=5){ base1+=0.5+Math.random(); base2=Math.max(0,base2-0.3); if(Math.random()<0.05) base2+=1;}
+  else if(diff<=-5){ base2+=0.5+Math.random(); base1=Math.max(0,base1-0.3); if(Math.random()<0.05) base1+=1;}
+  if(Math.random()<0.01){ base1+=1; base2+=1;}
+  let g1=Math.max(0,Math.round(base1 + (Math.random()-0.5)));
+  let g2=Math.max(0,Math.round(base2 + (Math.random()-0.5)));
+  return [g1,g2];
+}
+
+// --- Tam Sezon Simülasyonu ---
+function simulateTournament(){
+  assignTeamsToCups();
+  let t = document.getElementById("tournamentSelect").value;
+  let teams = t==="ucl"?ucl : t==="uel"?uel : uecl;
+  let matchesPerTeam = (t==="uecl"?6:8);
+  let table = {};
+  let results='';
+
+  // --- Rakip listesi oluştur ---
+  let matchPairs = {};
+  teams.forEach(team=>matchPairs[team.name]=[]);
+  teams.forEach(team=>{
+    while(matchPairs[team.name].length<matchesPerTeam){
+      let op = teams[Math.floor(Math.random()*teams.length)];
+      if(op.name!==team.name && !matchPairs[team.name].includes(op.name)){
+        matchPairs[team.name].push(op.name);
+      }
+    }
+  });
+
+  // --- Lig Maçları ---
+  teams.forEach(team=>{
+    table[team.name]={P:0,W:0,D:0,L:0,GF:0,GA:0,AVG:0};
+  });
+
+  teams.forEach(team=>{
+    matchPairs[team.name].forEach((opName,i)=>{
+      let opTeam = teams.find(x=>x.name===opName);
+      let home = i%2===0;
+      let [g1,g2]=simulateMatch(team,opTeam,home);
+      results+=`${team.name} ${g1}-${g2} ${opTeam.name}\n`;
+      table[team.name].GF+=g1; table[team.name].GA+=g2;
+      table[opTeam.name].GF+=g2; table[opTeam.name].GA+=g1;
+      if(g1>g2){ table[team.name].W++; table[team.name].P+=3; table[opTeam.name].L++; }
+      else if(g1<g2){ table[opTeam.name].W++; table[opTeam.name].P+=3; table[team.name].L++; }
+      else{ table[team.name].D++; table[team.name].P++; table[opTeam.name].D++; table[opTeam.name].P++; }
+    });
+  });
+
+  // --- Lig Tablosu ---
+  let sortedTeams = Object.keys(table).sort((a,b)=>table[b].P-table[a].P || (table[b].GF-table[b].GA)-(table[a].GF-table[a].GA));
+  let html = `<h3>Lig Tablosu</h3><table><tr><th>Takım</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>AVG</th></tr>`;
+  sortedTeams.forEach(tname=>{
+    let d=table[tname]; d.AVG=d.GF-d.GA;
+    html+=`<tr><td>${tname}</td><td>${d.P}</td><td>${d.W}</td><td>${d.D}</td><td>${d.L}</td><td>${d.GF}</td><td>${d.GA}</td><td>${d.AVG}</td></tr>`;
+  });
+  html+='</table>';
+  document.getElementById("table").innerHTML=html;
+
+  // --- Playoff ve Son16 ---
+  simulateKnockout(sortedTeams,table,results);
+}
+
+// --- Son16 / Çeyrek / Yarı / Final ---
+function simulateKnockout(sortedTeams,table,results){
+  let top8 = sortedTeams.slice(0,8);
+  let playoffTeams = sortedTeams.slice(8,24);
+  let winners=[];
+
+  // --- 2 maçlı play-off ---
+  while(playoffTeams.length>0){
+    let t1 = playoffTeams.shift();
+    let t2 = playoffTeams.shift();
+    let [g1a,g1b] = simulateMatch({name:t1,rating:Math.random()*10+70},{name:t2,rating:Math.random()*10+70},true);
+    let [g2a,g2b] = simulateMatch({name:t1,rating:Math.random()*10+70},{name:t2,rating:Math.random()*10+70},false);
+    let total1 = g1a+g2a, total2 = g1b+g2b;
+    let winner = total1>=total2 ? t1 : t2;
+    winners.push(winner);
+    results += `Playoff: ${t1} ${g1a}-${g1b} ${t2}, ikinci maç: ${t1} ${g2a}-${g2b} ${t2} -> Kazanan: ${winner}\n`;
+  }
+
+  let son16 = top8.concat(winners);
+  let rounds=["Son16","Çeyrek Final","Yarı Final","Final"];
+  let roundTeams = son16.slice();
+  for(let r=0;r<rounds.length;r++){
+    let nextRound=[];
+    for(let i=0;i<roundTeams.length;i+=2){
+      if(i+1>=roundTeams.length) { nextRound.push(roundTeams[i]); break; }
+      let t1=roundTeams[i], t2=roundTeams[i+1];
+      let [g1a,g1b] = simulateMatch({name:t1,rating:Math.random()*10+70},{name:t2,rating:Math.random()*10+70},true);
+      let [g2a,g2b] = simulateMatch({name:t1,rating:Math.random()*10+70},{name:t2,rating:Math.random()*10+70},false);
+      let total1 = g1a+g2a, total2 = g1b+g2b;
+      let winner = total1>=total2 ? t1 : t2;
+      nextRound.push(winner);
+      results += `${rounds[r]}: ${t1} ${g1a}-${g1b} ${t2}, ikinci maç: ${t1} ${g2a}-${g2b} ${t2} -> Kazanan: ${winner}\n`;
+    }
+    roundTeams = nextRound;
+  }
+  document.getElementById("result").innerHTML=`<pre>${results}</pre>`;
+}
+</script>
+</body>
+</html>
